@@ -23,6 +23,7 @@ type ModuleKey =
 
 interface FieldConfig {
   name: string;
+  aliases?: string[];
   label: string;
   placeholder: string;
   type?: "text" | "email" | "number";
@@ -38,6 +39,7 @@ interface ModuleConfig {
   description: string;
   stat: string;
   defaultEndpoint: string;
+  idKeys: string[];
   fields: FieldConfig[];
 }
 
@@ -53,30 +55,36 @@ const MODULES: ModuleConfig[] = [
     description: "A list of all customers stored in the backend.",
     stat: "Manage Customers",
     defaultEndpoint: ENDPOINTS_MAP.CUSTOMERS || "/customer",
+    idKeys: ["customer_id", "id", "_id"],
     fields: [
       {
         name: "customer_firstname",
+        aliases: ["first_name", "firstname"],
         label: "First Name",
         placeholder: "Aaron",
       },
       {
         name: "customer_lastname",
+        aliases: ["last_name", "lastname"],
         label: "Last Name",
         placeholder: "Bustamante",
       },
       {
         name: "customer_email",
+        aliases: ["email"],
         label: "Email",
         placeholder: "juan@example.com",
         type: "email",
       },
       {
         name: "customer_phone",
+        aliases: ["phone", "phone_number"],
         label: "Phone Number",
         placeholder: "09123456789",
       },
       {
         name: "customer_address",
+        aliases: ["address", "delivery_address"],
         label: "Delivery Address",
         placeholder: "Naga City, Camarines Sur",
       },
@@ -91,29 +99,35 @@ const MODULES: ModuleConfig[] = [
     description: "A list of all restaurant branches stored in the backend.",
     stat: "Manage Restaurants",
     defaultEndpoint: ENDPOINTS_MAP.RESTAURANTS || "/restaurant",
+    idKeys: ["restaurant_id", "id", "_id"],
     fields: [
       {
         name: "restaurant_name",
+        aliases: ["name"],
         label: "Restaurant Name",
         placeholder: "Wawa's Restaurant",
       },
       {
         name: "restaurant_location",
+        aliases: ["location", "address"],
         label: "Branch Location",
         placeholder: "Magarao, Camarines Sur",
       },
       {
         name: "restaurant_phone",
+        aliases: ["phone", "phone_number"],
         label: "Phone Number",
         placeholder: "09187978913",
       },
       {
         name: "restaurant_opening_time",
+        aliases: ["opening_time"],
         label: "Opening Time",
         placeholder: "08:00:00",
       },
       {
         name: "restaurant_closing_time",
+        aliases: ["closing_time"],
         label: "Closing Time",
         placeholder: "22:00:00",
       },
@@ -128,22 +142,37 @@ const MODULES: ModuleConfig[] = [
     description: "A list of all menu food items stored in the backend.",
     stat: "Manage Menu",
     defaultEndpoint: ENDPOINTS_MAP.FOOD_ITEMS || "/food-item",
+    idKeys: ["food_item_id", "food_id", "item_id", "id", "_id"],
     fields: [
-      { name: "name", label: "Item Name", placeholder: "Laing Pasta" },
+      {
+        name: "name",
+        aliases: ["food_name", "food_item_name", "item_name", "title"],
+        label: "Item Name",
+        placeholder: "Laing Pasta",
+      },
       {
         name: "price",
+        aliases: ["food_price", "food_item_price", "item_price", "unit_price"],
         label: "Price",
         placeholder: "185",
         type: "number",
       },
       {
         name: "restaurant_id",
+        aliases: ["restaurantId"],
         label: "Restaurant ID",
         placeholder: "1",
         type: "number",
       },
       {
         name: "category",
+        aliases: [
+          "food_category",
+          "food_item_category",
+          "description",
+          "food_description",
+          "food_item_description",
+        ],
         label: "Category / Description",
         placeholder: "Main Course",
       },
@@ -158,26 +187,38 @@ const MODULES: ModuleConfig[] = [
     description: "A list of all orders stored in the backend.",
     stat: "Manage Orders",
     defaultEndpoint: ENDPOINTS_MAP.ORDERS || "/orders",
+    idKeys: ["order_id", "orders_id", "id", "_id"],
     fields: [
       {
         name: "customer_id",
+        aliases: ["customerId"],
         label: "Customer ID",
         placeholder: "1",
         type: "number",
       },
       {
         name: "restaurant_id",
+        aliases: ["restaurantId"],
         label: "Restaurant ID",
         placeholder: "1",
         type: "number",
       },
       {
         name: "status",
+        aliases: ["order_status", "orders_status"],
         label: "Order Status",
         placeholder: "Pending / Preparing / Delivered",
       },
       {
         name: "total_amount",
+        aliases: [
+          "order_total",
+          "order_total_amount",
+          "grand_total",
+          "total",
+          "total_price",
+          "amount",
+        ],
         label: "Grand Total",
         placeholder: "370",
         type: "number",
@@ -193,26 +234,31 @@ const MODULES: ModuleConfig[] = [
     description: "A list of all payment transactions stored in the backend.",
     stat: "Manage Payments",
     defaultEndpoint: ENDPOINTS_MAP.PAYMENTS || "/payment",
+    idKeys: ["payment_id", "id", "_id"],
     fields: [
       {
         name: "order_id",
+        aliases: ["orders_id", "orderId"],
         label: "Order ID",
         placeholder: "1",
         type: "number",
       },
       {
         name: "payment_method",
+        aliases: ["method", "payment_type"],
         label: "Payment Method",
         placeholder: "Cash / GCash / Card",
       },
       {
         name: "amount",
+        aliases: ["payment_amount", "amount_paid", "total_amount", "total"],
         label: "Amount",
         placeholder: "370",
         type: "number",
       },
       {
         name: "status",
+        aliases: ["payment_status", "settlement_status"],
         label: "Settlement Status",
         placeholder: "Paid / Pending",
       },
@@ -240,8 +286,11 @@ function getAuthHeaders(): Record<string, string> {
   };
 }
 
-function getRecordId(record: Record<string, unknown>): string | number | null {
-  const idKeys = [
+function getRecordId(
+  record: Record<string, unknown>,
+  preferredKeys?: string[]
+): string | number | null {
+  const idKeys = preferredKeys ?? [
     "id",
     "_id",
     "customer_id",
@@ -260,8 +309,28 @@ function getRecordId(record: Record<string, unknown>): string | number | null {
   return null;
 }
 
+function getFieldValue(
+  record: Record<string, unknown>,
+  field: FieldConfig
+): unknown {
+  const candidates = [field.name, ...(field.aliases ?? [])];
+  for (const key of candidates) {
+    const val = record[key];
+    if (val !== undefined && val !== null && val !== "") {
+      return val;
+    }
+  }
+  return null;
+}
+
 function formatCreatedAt(record: Record<string, unknown>): string {
-  const raw = record.created_at ?? record.createdAt;
+  const raw =
+    record.created_at ??
+    record.createdAt ??
+    record.order_date ??
+    record.payment_date ??
+    record.date_created ??
+    record.timestamp;
   if (!raw) return "—";
   const parsed = new Date(String(raw));
   if (Number.isNaN(parsed.getTime())) return String(raw);
@@ -489,7 +558,7 @@ export default function DashboardPage() {
 
   const handleStartEdit = (record: Record<string, unknown>) => {
     if (!activeModule) return;
-    const id = getRecordId(record);
+    const id = getRecordId(record, activeModule.idKeys);
     if (id === null) {
       setFeedback({
         type: "error",
@@ -500,7 +569,7 @@ export default function DashboardPage() {
 
     const populated: Record<string, string> = {};
     activeModule.fields.forEach((field) => {
-      const val = record[field.name];
+      const val = getFieldValue(record, field);
       populated[field.name] =
         val !== undefined && val !== null ? String(val) : "";
     });
@@ -515,7 +584,7 @@ export default function DashboardPage() {
   const handleConfirmDelete = async () => {
     if (!activeModule || !deleteTarget) return;
     const path = normalizePath(activeEndpoint);
-    const id = getRecordId(deleteTarget);
+    const id = getRecordId(deleteTarget, activeModule.idKeys);
     if (id === null) {
       setFeedback({
         type: "error",
@@ -542,7 +611,9 @@ export default function DashboardPage() {
         );
       }
 
-      setRecords((prev) => prev.filter((item) => getRecordId(item) !== id));
+      setRecords((prev) =>
+        prev.filter((item) => getRecordId(item, activeModule.idKeys) !== id)
+      );
       if (editingId === id) {
         setEditingId(null);
       }
@@ -573,6 +644,8 @@ export default function DashboardPage() {
     }
     router.replace(CONFIG.ROUTES.LOGIN);
   };
+
+  const isFormModalOpen = isCreateModalOpen || editingId !== null;
 
   return (
     <div className="min-h-screen bg-[#1c1714] font-sans text-white">
@@ -944,7 +1017,7 @@ export default function DashboardPage() {
                       </tr>
                     ) : (
                       records.map((record, index) => {
-                        const id = getRecordId(record);
+                        const id = getRecordId(record, activeModule.idKeys);
                         return (
                           <tr
                             key={id ?? index}
@@ -955,17 +1028,13 @@ export default function DashboardPage() {
                             </td>
 
                             {visibleTableFields.map((field) => {
-                              const val = record[field.name];
+                              const val = getFieldValue(record, field);
                               return (
                                 <td
                                   key={field.name}
                                   className="max-w-[180px] truncate px-3 py-3.5"
                                 >
-                                  {val !== undefined &&
-                                  val !== null &&
-                                  val !== ""
-                                    ? String(val)
-                                    : "—"}
+                                  {val !== null ? String(val) : "—"}
                                 </td>
                               );
                             })}
@@ -974,73 +1043,27 @@ export default function DashboardPage() {
                               {formatCreatedAt(record)}
                             </td>
 
-                            <td className="whitespace-nowrap py-3.5 pl-3">
-                              <div className="flex items-center justify-end gap-1.5">
+                            <td className="whitespace-nowrap py-3.5 pl-3 text-right">
+                              <div className="inline-flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setViewRecord(record)}
-                                  className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-white/20"
+                                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-stone-200 transition hover:bg-white/15"
                                 >
-                                  <svg
-                                    className="h-3.5 w-3.5"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={2}
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                                    />
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                                    />
-                                  </svg>
                                   View
                                 </button>
-
                                 <button
                                   type="button"
                                   onClick={() => handleStartEdit(record)}
-                                  className="inline-flex items-center gap-1 rounded-md bg-indigo-500/20 px-2.5 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/30"
+                                  className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-500/30"
                                 >
-                                  <svg
-                                    className="h-3.5 w-3.5"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={2}
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                    />
-                                  </svg>
                                   Edit
                                 </button>
-
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTarget(record)}
-                                  className="inline-flex items-center gap-1 rounded-md bg-rose-500/20 px-2.5 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/30"
+                                  className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/20 px-2.5 py-1 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/30"
                                 >
-                                  <svg
-                                    className="h-3.5 w-3.5"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={2}
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                    />
-                                  </svg>
                                   Delete
                                 </button>
                               </div>
@@ -1055,163 +1078,161 @@ export default function DashboardPage() {
             </div>
           </div>
         )}
+      </main>
 
-        {/* View Record Modal */}
-        {viewRecord && activeModule && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <h2 className="text-sm font-semibold text-white">
-                  {activeModule.singularTitle} Details
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setViewRecord(null)}
-                  className="text-xs text-stone-400 hover:text-white"
-                >
-                  Close
-                </button>
-              </div>
-
-              <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto text-xs">
-                {Object.entries(viewRecord).map(([key, val]) => (
-                  <div
-                    key={key}
-                    className="flex justify-between gap-4 border-b border-white/5 pb-2"
-                  >
-                    <span className="font-mono text-stone-400">{key}</span>
-                    <span className="text-right font-medium text-stone-100">
-                      {val !== undefined && val !== null && val !== ""
-                        ? typeof val === "object"
-                          ? JSON.stringify(val)
-                          : String(val)
-                        : "—"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-5 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setViewRecord(null)}
-                  className="rounded-lg bg-[#4338ca] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3730a3]"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Create / Edit Modal */}
-        {(isCreateModalOpen || editingId !== null) && activeModule && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
-              <div className="border-b border-white/10 pb-3">
-                <h2 className="text-sm font-semibold text-white">
-                  {editingId !== null
-                    ? `Edit ${activeModule.singularTitle} #${editingId}`
-                    : `Create ${activeModule.singularTitle}`}
-                </h2>
-                <p className="mt-0.5 text-xs text-stone-400">
-                  {editingId !== null
-                    ? `Send PUT request to ${normalizePath(activeEndpoint)}/${editingId}`
-                    : `Send POST request to ${normalizePath(activeEndpoint)}`}
-                </p>
-              </div>
-
-              <form onSubmit={handleSaveRecord} className="mt-4 space-y-3.5">
-                {activeModule.fields.map((field) => (
-                  <div key={field.name} className="space-y-1.5">
-                    <label
-                      htmlFor={`field-${field.name}`}
-                      className="block text-xs font-medium text-stone-300"
-                    >
-                      {field.label}
-                    </label>
-                    <input
-                      id={`field-${field.name}`}
-                      type={field.type ?? "text"}
-                      placeholder={field.placeholder}
-                      value={formData[field.name] ?? ""}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          [field.name]: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white placeholder:text-stone-500 focus:border-[#4338ca] focus:outline-none"
-                    />
-                  </div>
-                ))}
-
-                <div className="flex justify-end gap-2.5 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCreateModalOpen(false);
-                      setEditingId(null);
-                    }}
-                    disabled={submitting}
-                    className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-stone-200 hover:bg-white/10 disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="rounded-lg bg-[#4338ca] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3730a3] disabled:opacity-50"
-                  >
-                    {submitting
-                      ? "Saving..."
-                      : editingId !== null
-                        ? "Save Changes"
-                        : `Create ${activeModule.singularTitle}`}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Delete Confirmation Modal */}
-        {deleteTarget && activeModule && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-sm rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
-              <h2 className="text-sm font-semibold text-white">
-                Delete {activeModule.singularTitle}?
+      {/* Create / Edit Modal */}
+      {isFormModalOpen && activeModule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-white">
+                {editingId !== null
+                  ? `Edit ${activeModule.singularTitle} #${editingId}`
+                  : `Create ${activeModule.singularTitle}`}
               </h2>
-              <p className="mt-2 text-xs text-stone-300">
-                Are you sure you want to delete record{" "}
-                <span className="font-mono font-semibold text-white">
-                  #{getRecordId(deleteTarget) ?? "selected"}
-                </span>
-                ? This action cannot be undone.
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCreateModalOpen(false);
+                  setEditingId(null);
+                }}
+                className="text-xs text-stone-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
 
-              <div className="mt-5 flex justify-end gap-2.5">
+            <form onSubmit={handleSaveRecord} className="space-y-3.5">
+              {activeModule.fields.map((field) => (
+                <div key={field.name}>
+                  <label className="mb-1 block text-xs font-medium text-stone-300">
+                    {field.label}
+                  </label>
+                  <input
+                    type={field.type ?? "text"}
+                    step={field.type === "number" ? "any" : undefined}
+                    placeholder={field.placeholder}
+                    value={formData[field.name] ?? ""}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        [field.name]: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-xs text-white placeholder-stone-500 focus:border-[#4338ca] focus:outline-none"
+                  />
+                </div>
+              ))}
+
+              <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  disabled={deleting}
-                  className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-stone-200 hover:bg-white/10 disabled:opacity-50"
+                  onClick={() => {
+                    setIsCreateModalOpen(false);
+                    setEditingId(null);
+                  }}
+                  className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-stone-300 hover:bg-white/10"
                 >
                   Cancel
                 </button>
                 <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  disabled={deleting}
-                  className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-[#4338ca] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3730a3] disabled:opacity-50"
                 >
-                  {deleting ? "Deleting..." : "Confirm Delete"}
+                  {submitting
+                    ? "Saving..."
+                    : editingId !== null
+                      ? "Update"
+                      : "Create"}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* View Record Modal */}
+      {viewRecord && activeModule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-white">
+                {activeModule.singularTitle} Details
+              </h2>
+              <button
+                type="button"
+                onClick={() => setViewRecord(null)}
+                className="text-xs text-stone-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg border border-white/10 bg-zinc-900/70 p-4 text-xs">
+              {Object.entries(viewRecord).map(([key, value]) => (
+                <div
+                  key={key}
+                  className="flex justify-between gap-4 border-b border-white/5 pb-1.5 last:border-b-0 last:pb-0"
+                >
+                  <span className="font-mono text-stone-400">{key}</span>
+                  <span className="break-all text-right text-stone-100">
+                    {value !== null && value !== undefined
+                      ? typeof value === "object"
+                        ? JSON.stringify(value)
+                        : String(value)
+                      : "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewRecord(null)}
+                className="rounded-lg bg-[#4338ca] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3730a3]"
+              >
+                Close
+              </button>
             </div>
           </div>
-        )}
-      </main>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && activeModule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-xl border border-white/15 bg-[#15110f] p-6 shadow-xl">
+            <h2 className="text-base font-semibold text-white">
+              Delete {activeModule.singularTitle}?
+            </h2>
+            <p className="mt-2 text-xs text-stone-300">
+              Are you sure you want to delete record #
+              {getRecordId(deleteTarget, activeModule.idKeys) ?? "?"}? This
+              action cannot be undone.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-stone-300 hover:bg-white/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
